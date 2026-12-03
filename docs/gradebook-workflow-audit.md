@@ -51,7 +51,7 @@ The attempted Playwright run for the principal gradebooks timed out waiting 60 s
 
 ## Reproduce
 
-From `C:\Users\Mavys\Downloads\QED_System\thesis_qed`:
+Run from the backend repository root.
 
 ```powershell
 node --test test/gradebookWorkflow.test.js

@@ -27,7 +27,7 @@ The final live Playwright journey passed **1/1**, including all five multi-role 
 
 Cleanup committed successfully. Follow-up SQL checks found **0** remaining run-owned authentication, subject and school-year records; the private credential fixture was deleted. Cleanup output: `gradebook-live-cleanup-results.txt`.
 
-An unused local initialization directory, `C:\Users\Mavys\AppData\Local\Temp\qed-gradebook-integration-20261010`, remains because the tool policy rejected its recursive deletion. No database process was started from it. This is separate from the successfully removed Clever Cloud test records.
+An unused initialization directory remained on the original test machine. No database process was started from it. The test records were removed separately.
 
 The backend regression suite passed **77/77**. Frontend TypeScript compilation passed. A fresh focused browser regression run passed **59/59** in 2.3 minutes; output is in `gradebook-latest-browser-results.txt`. These mocked regressions cover query scoping and UI behavior, while the live test above provides real database confirmation. Generated tracked screenshots were restored after testing. Sectionless reports and the full release-state matrix are covered by backend tests; the live fixture uses two named sections.
 

@@ -1,5 +1,7 @@
 # QED Vercel backend deployment handoff
 
+Historical handoff for the proposed Vercel rollout. See the [backend deployment guide](docs/vercel-deployment.md) for configuration and verification against the current checkout.
+
 ## Current status
 
 The backend is prepared for a **separate Vercel Express project** using the existing

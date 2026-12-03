@@ -91,21 +91,21 @@ The migration creates its own connection pool. It deliberately does not load `co
 Example commands in PowerShell:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\Mavys\Downloads\QED_System\thesis_qed'
+Set-Location -LiteralPath 'PATH_TO_LOCAL_BACKEND_CHECKOUT'
 node scripts/migrate-template-storage.js --help
-node scripts/migrate-template-storage.js --dry-run --env-file 'C:\Users\Mavys\qed-storage-migration.env'
+node scripts/migrate-template-storage.js --dry-run --env-file 'PATH_TO_PRIVATE_MIGRATION_ENV_FILE'
 ```
 
 After reviewing the dry run and resolving failures, explicitly apply:
 
 ```powershell
-node scripts/migrate-template-storage.js --apply --env-file 'C:\Users\Mavys\qed-storage-migration.env'
+node scripts/migrate-template-storage.js --apply --env-file 'PATH_TO_PRIVATE_MIGRATION_ENV_FILE'
 ```
 
 Then verify again:
 
 ```powershell
-node scripts/migrate-template-storage.js --dry-run --env-file 'C:\Users\Mavys\qed-storage-migration.env'
+node scripts/migrate-template-storage.js --dry-run --env-file 'PATH_TO_PRIVATE_MIGRATION_ENV_FILE'
 ```
 
 Without an action flag, the script defaults to dry run. `--dry-run` does not upload or update any record; it reads legacy files and reads/verifies already-migrated objects. `--apply` is the explicit upload/update opt-in. An optional `--legacy-dir '<directory>'` supplies a different controlled source directory.

@@ -6,6 +6,7 @@ const Teacher = require("../../models/teacher.model");
 const Principal = require("../../models/principal.model");
 const Parent = require("../../models/parent.model");
 const { recordAuditEvent } = require("../shared/audit/auditLog.service");
+const { diagnostic } = require("../../operations/requestDiagnostics");
 
 const PROFILE_MODELS = { teacher: Teacher, principal: Principal, parent: Parent };
 
@@ -140,7 +141,7 @@ exports.login = async (req, res) => {
         },
       });
   } catch (err) {
-    console.error(err);
+    diagnostic("login_failed", err);
     return res.status(500).json({ message: "Server error" });
   }
 };

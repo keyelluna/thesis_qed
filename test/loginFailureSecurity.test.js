@@ -21,7 +21,7 @@ async function login(condition, ...inputs) {
     if (sql.includes('FROM parent_table')) return [condition === 'no-profile' ? [] : [{ name: 'Synthetic', status: condition === 'inactive' ? 'Inactive' : 'Active', is_deleted: condition === 'deleted' ? 1 : 0 }]];
     writes.push(sql); return [{}];
   } };
-  vm.runInNewContext(code, { exports: exported, connection, bcrypt, jwt, JWT_SECRET: secret, JWT_EXPIRES_IN: '1h', ROLE_TABLES: { parent: 'parent_table' }, genderColumnForRole: async () => 'NULL', avatarKeyColumnForRole: async () => 'NULL', recordAuditEvent: async () => {}, process: { env: { NODE_ENV: 'production' } }, console });
+  vm.runInNewContext(code, { exports: exported, connection, bcrypt, jwt, JWT_SECRET: secret, JWT_EXPIRES_IN: '1h', ROLE_TABLES: { parent: 'parent_table' }, genderColumnForRole: async () => 'NULL', avatarKeyColumnForRole: async () => 'NULL', recordAuditEvent: async () => {}, diagnostic() {}, process: { env: { NODE_ENV: 'production' } }, console });
   const res = { status(n) { this.code = n; return this; }, json(value) { this.body = value; return this; }, cookie(name, value, options) { this.session = { name, value, options }; return this; } };
   await exported.login({ body, get: () => 'synthetic' }, res);
   return { res, writes };

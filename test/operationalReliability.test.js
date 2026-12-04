@@ -9,7 +9,7 @@ function response() { const r = new EventEmitter(); Object.assign(r,{ statusCode
 for(const method of ['query','execute','transaction']) test(method+' acquisition timeout completes once and late connection runs no SQL',()=>{
  const c=clock(), logs=[]; let deliver; const pool={getConnection(cb){deliver=cb}}; boundPoolAcquisition(pool,{...c,report:(...a)=>logs.push(a)}); let calls=0,error;
  pool.getConnection((e,conn)=>{calls++;error=e;if(conn)conn.query(method==='query'?'SELECT 1':'UPDATE grades SET value=99')});
- assert.equal(c.timers.size,1);assert.equal([...c.timers.values()][0].ms,10000);c.tick();assert.equal(error.code,'DB_ACQUIRE_TIMEOUT');assert.equal(calls,1);assert.equal(error.outcome,undefined);
+ assert.equal(c.timers.size,1);assert.equal([...c.timers.values()][0].ms,35000);c.tick();assert.equal(error.code,'DB_ACQUIRE_TIMEOUT');assert.equal(calls,1);assert.equal(error.outcome,undefined);
  const conn=connection();deliver(null,conn);assert.equal(calls,1);assert.equal(conn.released,1);assert.deepEqual(conn.queries,[]);assert.equal(logs.length,1);
 });
 test('successful acquisition clears deadline and does not bound an active transaction',()=>{const c=clock(),conn=connection();const pool={getConnection(cb){cb(null,conn)}};boundPoolAcquisition(pool,c);let received;pool.getConnection((e,v)=>{assert.ifError(e);received=v});assert.equal(received,conn);assert.equal(c.timers.size,0);c.tick();assert.equal(conn.destroyed,0);assert.equal(conn.released,0)});

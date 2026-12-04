@@ -44,16 +44,12 @@ async function runHostingNetworkDiagnostics({ host, port, log = console.log }, {
   httpsCheck = checkHttps, probe = probeDatabaseNetwork, pause = delay,
 } = {}) {
   const emit = record => log(JSON.stringify({ timestamp: new Date().toISOString(), ...record }));
-  await Promise.all([
-    httpsCheck('https://api.ipify.org', { readIp: true }).then(result => emit({
-      event: 'hosting_network_https', target: 'ipify',
-      // Public source observed by ipify; MySQL traffic may use a different NAT IP.
-      sourceIpScope: 'ipify_https_only', ...result,
-    })),
-    httpsCheck('https://cornflowerblue-sheep-255178.hostingersite.com').then(result => emit({
-      event: 'hosting_network_https', target: 'hostinger_website', ...result,
-    })),
-  ]);
+  const result = await httpsCheck('https://api.ipify.org', { readIp: true });
+  emit({
+    event: 'hosting_network_https', target: 'ipify',
+    // Public source observed by ipify; MySQL traffic may use a different NAT IP.
+    sourceIpScope: 'ipify_https_only', ...result,
+  });
   let successes = 0;
   for (let attempt = 1; attempt <= 10; attempt++) {
     await probe({ host, port, log: line => {

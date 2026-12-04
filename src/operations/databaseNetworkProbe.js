@@ -1,8 +1,7 @@
 const dns = require('node:dns').promises;
 const net = require('node:net');
 
-// One connection per Render startup. No credentials, queries, or public endpoint.
-// A TCP connection alone is insufficient: wait for MySQL's initial handshake.
+// Each probe stops at MySQL's initial greeting, before the TLS upgrade and login.
 async function probeDatabaseNetwork({ host, port = 3306, timeoutMs = 10000, log = console.log }) {
   const started = Date.now();
   let socket, timer, address, finished = false, stage = 'dns';

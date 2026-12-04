@@ -6,9 +6,10 @@ test('support diagnostics count mixed outcomes, space attempts, and label public
   const logs = [], targets = [], pauses = [];
   let active = 0, attempts = 0;
   await runHostingNetworkDiagnostics({ host: 'database.invalid', port: 3306, log: line => logs.push(JSON.parse(line)) }, {
-    httpsCheck: async (url, options) => {
+    httpsCheck: async (url, { readIp }) => {
       targets.push(url);
-      return options?.readIp ? { result: 'connected', publicIp: '192.0.2.1' } : { result: 'connected', status: 403 };
+      assert.equal(readIp, true);
+      return { result: 'connected', publicIp: '192.0.2.1' };
     },
     pause: async ms => pauses.push(ms),
     probe: async ({ host, port, log }) => {
@@ -21,9 +22,8 @@ test('support diagnostics count mixed outcomes, space attempts, and label public
       active--;
     },
   });
-  assert.deepEqual(targets, ['https://api.ipify.org', 'https://cornflowerblue-sheep-255178.hostingersite.com']);
+  assert.deepEqual(targets, ['https://api.ipify.org']);
   assert.equal(logs[0].sourceIpScope, 'ipify_https_only');
-  assert.equal(logs[1].status, 403);
   assert.deepEqual(pauses, Array(9).fill(2000));
   assert.deepEqual(logs.filter(row => row.event === 'db_network_probe').map(row => row.attempt), [1,2,3,4,5,6,7,8,9,10]);
   assert.equal(logs.at(-1).successes, 5);

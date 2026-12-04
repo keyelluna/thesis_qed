@@ -9,6 +9,10 @@ const { diagnostic, operationalError } = require('../src/operations/requestDiagn
 const production = { NODE_ENV: 'production', DB_HOST: 'database.example.invalid' };
 test('local development preserves existing non-TLS behavior', () => assert.equal(databaseTlsOptions({ NODE_ENV: 'development', DB_HOST: 'localhost' }), undefined));
 test('unset environment preserves local test bootstrap', () => assert.equal(databaseTlsOptions({}), undefined));
+test('a remote database in development defaults to verified TLS', () => {
+  assert.equal(databaseTlsOptions({ DB_HOST: production.DB_HOST }).verifyIdentity, true);
+  assert.throws(() => databaseTlsOptions({ DB_HOST: production.DB_HOST, DB_TLS_MODE: 'disabled' }), { code: 'DB_TLS_CONFIG' });
+});
 for (const env of [production, { ...production, DB_TLS_MODE: 'verify-full' }, { ...production, NODE_ENV: 'development', RENDER: 'true' }]) {
   test('production/Render requires chain and hostname verification: '+JSON.stringify(env), () => assert.deepEqual(databaseTlsOptions(env), { rejectUnauthorized: true, verifyIdentity: true, minVersion: 'TLSv1.2' }));
 }
@@ -35,6 +39,23 @@ for (const code of ['HANDSHAKE_SSL_ERROR','HANDSHAKE_NO_SSL_SUPPORT','ERR_TLS_CE
   const response={status(n){this.statusCode=n;return this;},json(body){this.body=body;}};const warn=console.warn;console.warn=()=>{};try{operationalError(safe,{},response,()=>assert.fail());}finally{console.warn=warn;}assert.equal(response.statusCode,503);assert.equal(response.body.code,'SERVICE_UNAVAILABLE');
 });
 test('non-TLS errors are left for existing transaction/recovery handling', () => assert.equal(sanitizedDatabaseTlsError(Object.assign(Error('fixture'),{code:'ECONNRESET'})),null));
+for (const [message, reason, expected] of [
+  ['unable to get local issuer certificate', undefined, 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'],
+  ['unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca', undefined, 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'],
+  ["Hostname/IP does not match certificate's altnames: private host", undefined, 'ERR_TLS_CERT_ALTNAME_INVALID'],
+  ['secret protocol diagnostic', 'tlsv1 alert protocol version', 'ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION'],
+  ['unknown secret message', 'unknown secret reason', 'HANDSHAKE_SSL_ERROR'],
+]) {
+  test('wrapped TLS failures report only the safe code ' + expected, () => {
+    const error = Object.assign(new Error(message), { code: 'HANDSHAKE_SSL_ERROR', reason, cert: {} });
+    const safe = sanitizedDatabaseTlsError(error);
+    const logs = [];
+    diagnostic('db_tls_failed', safe, line => logs.push(JSON.parse(line)));
+    assert.deepEqual(logs, [{ event: 'db_tls_failed', code: expected }]);
+    assert.deepEqual(Object.keys(safe), ['code', 'fatal']);
+    assert.doesNotMatch(safe.message, /secret|private/);
+  });
+}
 
 function actualPool(env, failure) {
   let options, calls=0;const logs=[];
@@ -43,7 +64,7 @@ function actualPool(env, failure) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../config/db.js'),'utf8'),context);
   return {options,db:context.module.exports,logs,calls:()=>calls};
 }
-test('actual pool initialization uses verified TLS in production', () => {const f=actualPool(production);assert.equal(f.options.ssl.rejectUnauthorized,true);assert.equal(f.options.ssl.verifyIdentity,true);assert.equal(f.options.connectTimeout,10000);assert.equal(typeof f.options.stream,'function');assert.equal(f.options.host,production.DB_HOST);});
+test('actual pool initialization uses verified TLS in production', () => {const f=actualPool(production);assert.equal(f.options.ssl.rejectUnauthorized,true);assert.equal(f.options.ssl.verifyIdentity,true);assert.equal(f.options.connectTimeout,30000);assert.equal(typeof f.options.stream,'function');assert.equal(f.options.host,production.DB_HOST);});
 test('actual pool initialization leaves local development compatible', () => assert.equal(actualPool({NODE_ENV:'development'}).options.ssl,undefined));
 test('actual pool rejects production plaintext before connection creation', () => assert.throws(()=>actualPool({...production,DB_TLS_MODE:'disabled'}),{code:'DB_TLS_CONFIG'}));
 test('actual pool sanitizes TLS acquisition errors and never retries the SELECT', async () => {const f=actualPool(production,Object.assign(Error('private certificate and credentials'),{code:'HANDSHAKE_SSL_ERROR'}));await assert.rejects(f.db.query('SELECT 1'),e=>e.code==='HANDSHAKE_SSL_ERROR'&&!e.message.includes('private'));assert.equal(f.calls(),1);assert.ok(f.logs.some(s=>s.includes('db_tls_failed')));assert.ok(f.logs.every(s=>!s.includes('credentials')));});

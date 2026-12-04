@@ -9,7 +9,7 @@ const express = require('express');
 const { createServer } = require('http');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
-const { requestDiagnostics, operationalError, notFound } = require('./src/operations/requestDiagnostics');
+const { requestDiagnostics, operationalError, notFound, diagnostic } = require('./src/operations/requestDiagnostics');
 const { databaseHealth } = require('./src/operations/databaseReliability');
 if (process.env.RENDER === 'true') {
   void require('./src/operations/hostingNetworkDiagnostics').runHostingNetworkDiagnostics({
@@ -69,7 +69,8 @@ if (process.env.VERCEL !== '1' && require.main === module) {
   initSocket(httpServer, allowedOrigins);
 
   Promise.all([auditLog.ensureAuditLogTable(), require("./src/modules/teacher/attendance/transferIn.service").ensureTransferInTable(), require("./src/modules/teacher/attendance/dropout.service").ensureDropoutTable()])
-    .catch((error) => console.error('Application record tables could not be initialized:', error.message))
+    .then(() => console.log(JSON.stringify({ event: 'db_tables_initialized' })))
+    .catch((error) => diagnostic('db_table_initialization_failed', error))
     .finally(() => {
       httpServer.listen(process.env.PORT || 7400, () => {
         console.log(`Server is running on port ${process.env.PORT || 7400}`);

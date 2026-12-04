@@ -2,7 +2,7 @@ const { diagnostic } = require('./requestDiagnostics');
 const net = require('node:net');
 
 // The database is reachable over IPv4; Render's IPv6 route is unavailable.
-// Avoid Node's short dual-stack attempt timeout. mysql2 still owns its 10s
+// Avoid Node's short dual-stack attempt timeout. mysql2 owns the configured
 // connection deadline and upgrades this socket using the original TLS hostname.
 function ipv4DatabaseStream({ config }, connect = net.createConnection) {
   const socket = connect({ host: config.host, port: config.port, family: 4, autoSelectFamily: false });

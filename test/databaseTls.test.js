@@ -41,6 +41,7 @@ for (const code of ['HANDSHAKE_SSL_ERROR','HANDSHAKE_NO_SSL_SUPPORT','ERR_TLS_CE
 test('non-TLS errors are left for existing transaction/recovery handling', () => assert.equal(sanitizedDatabaseTlsError(Object.assign(Error('fixture'),{code:'ECONNRESET'})),null));
 for (const [message, reason, expected] of [
   ['unable to get local issuer certificate', undefined, 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'],
+  ['self-signed certificate in certificate chain', undefined, 'SELF_SIGNED_CERT_IN_CHAIN'],
   ['unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca', undefined, 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'],
   ["Hostname/IP does not match certificate's altnames: private host", undefined, 'ERR_TLS_CERT_ALTNAME_INVALID'],
   ['secret protocol diagnostic', 'tlsv1 alert protocol version', 'ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION'],

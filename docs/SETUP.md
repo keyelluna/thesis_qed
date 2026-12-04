@@ -42,12 +42,14 @@ Open the Clever Cloud MySQL add-on and copy its connection settings into the Ren
 | `DB_NAME` | `MYSQL_ADDON_DB` |
 | `DB_USER` | `MYSQL_ADDON_USER` |
 | `DB_PASSWORD` | `MYSQL_ADDON_PASSWORD` |
-| `DB_TLS_MODE` | Leave unset or set `verify-full`. Render requires certificate-chain and hostname verification. |
-| `DB_TLS_CA_FILE` | Leave unset to use Node's default trust store. Set this only if Clever Cloud supplies a private CA for the endpoint. |
+| `DB_TLS_MODE` | Leave unset or set `verify-full` for certificate-chain and hostname verification. Set `disabled` for a temporary synthetic-data demonstration. |
+| `DB_TLS_CA_FILE` | In verified mode, leave unset to use Node's default trust store. Set it only for a trusted private CA. The application ignores this setting in disabled mode. |
 
 The backend reads the `DB_*` variables on Render. Replace any Layerbase or Hostinger values, including old CA files and old provider entries in `NODE_EXTRA_CA_CERTS`. Remove any TLS verification bypass settings. Keep the existing `JWT_SECRET` and other application settings. Render provides `NODE_ENV=production` and `PORT` for native Node web services. [Clever Cloud variable reference](https://www.clever.cloud/developers/doc/reference/reference-environment-variables/#mysql) · [Render environment variables and secret files](https://render.com/docs/configure-environment-variables) · [Render runtime variables](https://render.com/docs/environment-variables)
 
 The application pool defaults to TLS 1.2 or newer with certificate-chain and DNS hostname verification. For a local server using verified TLS, use a certificate valid for its local DNS name and supply the local CA when needed. [mysql2 SSL options](https://sidorares.github.io/node-mysql2/docs/documentation/ssl)
+
+For a synthetic-data demonstration on Render, set `DB_TLS_MODE=disabled`. The pool uses unencrypted MySQL and logs `db_tls_disabled` at startup. Keep real user and student data on a verified TLS connection. To restore verification, remove `DB_TLS_MODE` or set it to `verify-full`, use an endpoint whose certificate covers `DB_HOST`, and redeploy.
 
 The pool caps connections at two per backend process. With a five-connection add-on limit, a single active Render instance and one overlapping replacement can use four connections. Count shells, diagnostics, other clients, and all replicas toward the same limit.
 
@@ -63,7 +65,7 @@ After deployment, check `/health/database` for HTTP 200, then run this command f
 node scripts/test-qed-pool.js
 ```
 
-The read-only check uses one connection from the application pool for `SELECT 1`, client and MySQL session TLS status, and read access to the startup and authentication tables. For Render, expect `verifiedTls: true` and a `db_tables_readable` event. The regular server reports `db_tables_initialized` after its startup table initialization succeeds. A successful login writes login and audit records, so use a test account in a test environment for a full login check.
+The read-only check uses one connection from the application pool for `SELECT 1`, client and MySQL session TLS status, and read access to the startup and authentication tables. Expect `db_tables_readable` and `verifiedTls: true` in verified mode or `verifiedTls: false` in disabled mode. The regular server reports `db_tables_initialized` after its startup table initialization succeeds. A successful login writes login and audit records, so use a test account in a test environment for a full login check.
 
 | Render log code | What to check |
 | --- | --- |
@@ -89,7 +91,7 @@ DB_TLS_CA_FILE=
 JWT_SECRET=replace_with_separate_local_secret
 ```
 
-The application accepts this opt-in only for that exact loopback target in `development` or `test`. Render, Vercel, and production require verified TLS. Start the local app and check it from a second terminal with the same settings.
+These settings target the dedicated loopback fixture. Start the local app and check it from a second terminal with the same settings.
 
 ```bash
 node --env-file=.env.synthetic.local server.js

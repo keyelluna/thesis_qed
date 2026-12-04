@@ -46,13 +46,20 @@ function createPool() {
     throw new Error("DB_PORT must be a valid TCP port.");
   }
 
+  if (!ssl) {
+    console.warn(JSON.stringify({
+      event: "db_tls_disabled",
+      message: "MySQL traffic is unencrypted. Use this mode only with synthetic demonstration data.",
+    }));
+  }
+
   const rawPool = mysql.createPool({
     host: process.env.DB_HOST,
     port: databasePort,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
-    ssl,
+    ...(ssl ? { ssl } : {}),
     stream: ipv4DatabaseStream,
 
     timezone: "+08:00",

@@ -18,7 +18,7 @@ The repository supports a long-running Node.js process and an Express app hosted
 ## Configure a Vercel backend
 
 1. Configure a separate Express project rooted at the backend repository, with Node.js 24.x and `npm ci`. There is no backend compilation step.
-2. Set `NODE_ENV=production`, the database connection settings, and `JWT_SECRET` through the platform's private environment configuration. Hosted database connections require verified TLS. Set `DB_TLS_MODE=verify-full`, and provide `DB_TLS_CA_FILE` if the database uses a custom CA.
+2. Set `NODE_ENV=production`, the database connection settings, and `JWT_SECRET` through the platform's private environment configuration. Verified TLS is the default. Set `DB_TLS_CA_FILE` if the database uses a trusted private CA. For a temporary demonstration with synthetic data, `DB_TLS_MODE=disabled` enables an unencrypted connection.
 3. Configure EmailJS, workbook storage, and learning providers only when the deployment uses those features. Keep mock password recovery disabled in production environments serving real accounts. [Environment reference](SETUP.md)
 4. Initialize and migrate the intended database through the approved schema process. The Vercel entry point does not run the long-running server's startup tasks. The [function config](../vercel.json) sets a 60-second duration, includes SQL and assets, and selects `sin1`. The MySQL pool limit applies per pool instance. [Pool implementation](../config/db.js)
 

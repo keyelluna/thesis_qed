@@ -7,38 +7,22 @@ const tls = require('node:tls');
 const { databaseTlsOptions, sanitizedDatabaseTlsError } = require('../src/operations/databaseTls');
 const { diagnostic, operationalError } = require('../src/operations/requestDiagnostics');
 const production = { NODE_ENV: 'production', DB_HOST: 'database.example.invalid' };
-const synthetic = {
-  NODE_ENV: 'development', DB_HOST: '127.0.0.1', DB_PORT: '3307',
-  DB_NAME: 'qed_release_test', DB_USER: 'qed_test', DB_PASSWORD: 'synthetic',
-  DB_TLS_MODE: 'disabled',
-};
-test('local development requires verified TLS and rejects plaintext', () => {
+const renderDemo = { ...production, RENDER: 'true', DB_TLS_MODE: 'disabled' };
+test('local development defaults to verified TLS', () => {
   const env = { NODE_ENV: 'development', DB_HOST: 'localhost' };
   assert.equal(databaseTlsOptions(env).verifyIdentity, true);
-  assert.throws(() => databaseTlsOptions({ ...env, DB_TLS_MODE: 'disabled' }), { code: 'DB_TLS_CONFIG' });
 });
 test('unset environment uses verified TLS with the driver default hostname', () => assert.equal(databaseTlsOptions({}).verifyIdentity, true));
-test('the explicit fixture configuration allows plaintext in development and test', () => {
-  assert.equal(databaseTlsOptions(synthetic), undefined);
-  assert.equal(databaseTlsOptions({ ...synthetic, NODE_ENV: 'test' }), undefined);
-});
-test('plaintext is rejected when the fixture target, hosting environment, or CA setting is wrong', () => {
-  for (const override of [
-    { DB_HOST: 'localhost' }, { DB_PORT: '3306' }, { DB_NAME: 'qed_local' }, { DB_USER: 'root' },
-    { DB_PASSWORD: '' }, { DB_TLS_CA_FILE: '/fixture/ca.pem' }, { NODE_ENV: 'production' },
-    { NODE_ENV: undefined }, { RENDER: 'true' }, { VERCEL: '1' },
-  ]) {
-    assert.throws(() => databaseTlsOptions({ ...synthetic, ...override }), { code: 'DB_TLS_CONFIG' });
+test('explicit disabled mode works for local and hosted targets and ignores CA files', () => {
+  for (const env of [renderDemo, { ...renderDemo, RENDER: undefined, VERCEL: '1' },
+    { DB_HOST: '127.0.0.1', DB_TLS_MODE: 'disabled' }]) {
+    assert.equal(databaseTlsOptions({ ...env, DB_TLS_CA_FILE: 'unused' }, () => assert.fail('CA read in disabled mode')), undefined);
   }
 });
-test('a remote database in development defaults to verified TLS', () => {
-  assert.equal(databaseTlsOptions({ DB_HOST: production.DB_HOST }).verifyIdentity, true);
-  assert.throws(() => databaseTlsOptions({ DB_HOST: production.DB_HOST, DB_TLS_MODE: 'disabled' }), { code: 'DB_TLS_CONFIG' });
-});
+test('a remote database in development defaults to verified TLS', () => assert.equal(databaseTlsOptions({ DB_HOST: production.DB_HOST }).verifyIdentity, true));
 for (const env of [production, { ...production, DB_TLS_MODE: 'verify-full' }, { ...production, NODE_ENV: 'development', RENDER: 'true' }]) {
-  test('production/Render requires chain and hostname verification: '+JSON.stringify(env), () => assert.deepEqual(databaseTlsOptions(env), { rejectUnauthorized: true, verifyIdentity: true, minVersion: 'TLSv1.2' }));
+  test('production/Render uses chain and hostname verification by default: '+JSON.stringify(env), () => assert.deepEqual(databaseTlsOptions(env), { rejectUnauthorized: true, verifyIdentity: true, minVersion: 'TLSv1.2' }));
 }
-for (const env of [production, { ...production, NODE_ENV: 'development', RENDER: 'true' }]) test('production TLS cannot be disabled: '+env.NODE_ENV, () => assert.throws(() => databaseTlsOptions({ ...env, DB_TLS_MODE: 'disabled' }), { code: 'DB_TLS_CONFIG' }));
 test('local development can explicitly verify TLS', () => assert.equal(databaseTlsOptions({ DB_HOST: 'localhost', DB_TLS_MODE: 'verify-full' }).verifyIdentity, true));
 for (const mode of ['required','false','true','verify-ca','typo']) test('unknown/weaker TLS mode fails closed: '+mode, () => assert.throws(() => databaseTlsOptions({ ...production, DB_TLS_MODE: mode }), { code: 'DB_TLS_CONFIG' }));
 for (const host of [undefined,'127.0.0.1','::1',' database.example.invalid','bad..example.invalid','https://database.example.invalid']) test('TLS requires a valid DNS hostname: '+String(host), () => assert.throws(() => databaseTlsOptions({ ...production, DB_HOST: host }), { code: 'DB_TLS_CONFIG' }));
@@ -89,11 +73,13 @@ function actualPool(env, failure) {
 }
 test('actual pool initialization uses verified TLS and bounds connections in production', () => {const f=actualPool(production);assert.equal(f.options.ssl.rejectUnauthorized,true);assert.equal(f.options.ssl.verifyIdentity,true);assert.equal(f.options.connectTimeout,30000);assert.equal(f.options.connectionLimit,2);assert.equal(typeof f.options.stream,'function');assert.equal(f.options.host,production.DB_HOST);});
 test('actual pool initialization also enables TLS in development', () => assert.equal(actualPool({NODE_ENV:'development'}).options.ssl.verifyIdentity,true));
-test('actual pool uses plaintext only for the opted-in synthetic target', () => {
-  const { options } = actualPool(synthetic);
-  assert.equal(options.ssl, undefined);
+test('a Render pool in disabled mode omits SSL, warns once, and retains its connection cap', () => {
+  const { options, logs } = actualPool({ ...renderDemo, DB_PORT: '3307' });
+  assert.equal(Object.hasOwn(options, 'ssl'), false);
+  assert.equal(options.host, production.DB_HOST);
   assert.equal(options.port, 3307);
   assert.equal(options.connectionLimit, 2);
+  assert.equal(logs.length, 1);
+  assert.equal(JSON.parse(logs[0]).event, 'db_tls_disabled');
 });
-test('actual pool rejects production plaintext before connection creation', () => assert.throws(()=>actualPool({...production,DB_TLS_MODE:'disabled'}),{code:'DB_TLS_CONFIG'}));
 test('actual pool sanitizes TLS acquisition errors and never retries the SELECT', async () => {const f=actualPool(production,Object.assign(Error('private certificate and credentials'),{code:'HANDSHAKE_SSL_ERROR'}));await assert.rejects(f.db.query('SELECT 1'),e=>e.code==='HANDSHAKE_SSL_ERROR'&&!e.message.includes('private'));assert.equal(f.calls(),1);assert.ok(f.logs.some(s=>s.includes('db_tls_failed')));assert.ok(f.logs.every(s=>!s.includes('credentials')));});

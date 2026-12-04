@@ -38,10 +38,10 @@ test('Vercel exports a working HTTP app without listeners, sockets, or startup D
   } finally { await new Promise(resolve => listener.close(resolve)); }
 });
 
-test('Vercel requires verified database TLS even if NODE_ENV is absent', () => {
+test('Vercel defaults to verified database TLS and accepts an explicit demo opt-in', () => {
   const env = { VERCEL: '1', DB_HOST: 'database.example.com' };
   assert.equal(databaseTlsOptions(env).verifyIdentity, true);
-  assert.throws(() => databaseTlsOptions({ ...env, DB_TLS_MODE: 'disabled' }), { code: 'DB_TLS_CONFIG' });
+  assert.equal(databaseTlsOptions({ ...env, DB_TLS_MODE: 'disabled' }), undefined);
 });
 
 test('deployment includes runtime SQL/assets and excludes local environment files', () => {

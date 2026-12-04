@@ -4,14 +4,14 @@ const { performance } = require('node:perf_hooks');
 const { isDatabaseTlsErrorCode } = require('./databaseTls');
 const context = new AsyncLocalStorage();
 const knownCodes = new Set(['DB_ACQUIRE_TIMEOUT','DB_HEALTH_TIMEOUT','DB_TLS_CONFIG','ECONNRESET','ECONNREFUSED','ETIMEDOUT','EPIPE','PROTOCOL_CONNECTION_LOST','ER_CON_COUNT_ERROR','POOL_CLOSED']);
-const databaseLogCodes = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'ER_ACCESS_DENIED_ERROR', 'ER_DBACCESS_DENIED_ERROR', 'ER_BAD_DB_ERROR', 'ER_NO_SUCH_TABLE', 'ER_TABLEACCESS_DENIED_ERROR', 'ER_BAD_FIELD_ERROR']);
+const databaseLogCodes = new Set(['DB_CONFIG', 'DB_TCP_CLOSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ER_ACCESS_DENIED_ERROR', 'ER_DBACCESS_DENIED_ERROR', 'ER_BAD_DB_ERROR', 'ER_NO_SUCH_TABLE', 'ER_TABLEACCESS_DENIED_ERROR', 'ER_BAD_FIELD_ERROR']);
 function isUnavailable(code) { return knownCodes.has(code) || isDatabaseTlsErrorCode(code); }
 function failureCode(error) {
   const code = error?.code;
   return isUnavailable(code) || databaseLogCodes.has(code) ? code : 'INTERNAL_ERROR';
 }
-function diagnostic(event, error, log = console.warn) {
-  log(JSON.stringify({ event, requestId: context.getStore()?.requestId, code: failureCode(error) }));
+function diagnostic(event, error, log = console.warn, details) {
+  log(JSON.stringify({ ...details, event, requestId: context.getStore()?.requestId, code: failureCode(error) }));
 }
 function requestDiagnostics({ log = console.log, id = randomUUID, now = () => performance.now() } = {}) {
   return (req, res, next) => {

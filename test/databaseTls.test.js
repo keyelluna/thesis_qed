@@ -7,7 +7,10 @@ const tls = require('node:tls');
 const { databaseTlsOptions, sanitizedDatabaseTlsError } = require('../src/operations/databaseTls');
 const { diagnostic, operationalError } = require('../src/operations/requestDiagnostics');
 const production = { NODE_ENV: 'production', DB_HOST: 'database.example.invalid' };
-const renderDemo = { ...production, RENDER: 'true', DB_TLS_MODE: 'disabled' };
+const renderDemo = {
+  ...production, RENDER: 'true', DB_TLS_MODE: 'disabled', DB_PORT: '3306',
+  DB_NAME: 'synthetic_db', DB_USER: 'synthetic_user', DB_PASSWORD: 'synthetic_password',
+};
 test('local development defaults to verified TLS', () => {
   const env = { NODE_ENV: 'development', DB_HOST: 'localhost' };
   assert.equal(databaseTlsOptions(env).verifyIdentity, true);
@@ -64,22 +67,73 @@ for (const [message, reason, expected] of [
   });
 }
 
-function actualPool(env, failure) {
-  let options, calls=0;const logs=[];
-  const raw={on(){},getConnection(cb){calls++;cb(failure,{release(){}});},promise(){return {query:()=>new Promise((resolve,reject)=>raw.getConnection(e=>e?reject(e):resolve([[]]))),execute:()=>Promise.resolve([[]])};}};
-  const context={__dirname:path.join(__dirname,'../config'),module:{exports:{}},global:{},process:{env,on(){}},console:{log(){},warn:s=>logs.push(s)},require(id){if(id==='dotenv')return{config(){}};if(id==='node:path')return path;if(id==='mysql2')return{createPool(value){options=value;return raw;}};if(id==='../src/operations/requestDiagnostics')return {...require(id),diagnostic:(event,error)=>require(id).diagnostic(event,error,s=>logs.push(s))};if(id.startsWith('../src/operations/'))return require(id);throw Error('Unexpected import');}};
+function actualPool(env, failure, localEnv = {}) {
+  let options, calls = 0, dotenvLoads = 0;
+  const logs = [];
+  const raw = {
+    on() {},
+    getConnection(callback) { calls++; callback(failure, { release() {} }); },
+    promise() {
+      return {
+        query: () => new Promise((resolve, reject) => raw.getConnection(error => error ? reject(error) : resolve([[]]))),
+        execute: () => Promise.resolve([[]]),
+      };
+    },
+  };
+  const processEnv = { ...env };
+  const context = {
+    __dirname: path.join(__dirname, '../config'), module: { exports: {} }, global: {},
+    process: { env: processEnv, on() {} },
+    console: { log: line => logs.push(line), warn: line => logs.push(line) },
+    require(id) {
+      if (id === 'dotenv') return { config() {
+        dotenvLoads++;
+        for (const [key, value] of Object.entries(localEnv)) processEnv[key] ??= value;
+      } };
+      if (id === 'mysql2') return { createPool(value) { options = value; return raw; } };
+      if (id === '../src/operations/requestDiagnostics') {
+        const real = require(id);
+        return { ...real, diagnostic: (event, error, _log, details) => real.diagnostic(event, error, line => logs.push(line), details) };
+      }
+      return require(id);
+    },
+  };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../config/db.js'),'utf8'),context);
-  return {options,db:context.module.exports,logs,calls:()=>calls};
+  return { options, db: context.module.exports, logs, dotenvLoads, calls: () => calls };
 }
 test('actual pool initialization uses verified TLS and bounds connections in production', () => {const f=actualPool(production);assert.equal(f.options.ssl.rejectUnauthorized,true);assert.equal(f.options.ssl.verifyIdentity,true);assert.equal(f.options.connectTimeout,30000);assert.equal(f.options.connectionLimit,2);assert.equal(typeof f.options.stream,'function');assert.equal(f.options.host,production.DB_HOST);});
 test('actual pool initialization also enables TLS in development', () => assert.equal(actualPool({NODE_ENV:'development'}).options.ssl.verifyIdentity,true));
-test('a Render pool in disabled mode omits SSL, warns once, and retains its connection cap', () => {
-  const { options, logs } = actualPool({ ...renderDemo, DB_PORT: '3307' });
+test('a Render pool uses its runtime target, omits SSL in demo mode, and retains its connection cap', () => {
+  const { options, logs, dotenvLoads } = actualPool({ ...renderDemo, DB_PORT: '3307' }, undefined, { DB_HOST: 'localhost', DB_PORT: '3306' });
+  assert.equal(dotenvLoads, 0);
   assert.equal(Object.hasOwn(options, 'ssl'), false);
   assert.equal(options.host, production.DB_HOST);
   assert.equal(options.port, 3307);
   assert.equal(options.connectionLimit, 2);
-  assert.equal(logs.length, 1);
-  assert.equal(JSON.parse(logs[0]).event, 'db_tls_disabled');
+  assert.deepEqual(logs.map(line => JSON.parse(line).event), ['db_connection_target', 'db_tls_disabled']);
+  assert.ok(logs.every(line => !/synthetic_(?:user|password|db)/.test(line)));
+});
+test('Render fails before opening a pool when the target is missing or a loopback fixture', () => {
+  for (const override of [
+    { DB_HOST: undefined }, { DB_HOST: 'localhost' }, { DB_HOST: '127.0.0.1' },
+    { DB_HOST: 'mysql://user:password@example.invalid' }, { DB_PORT: undefined },
+    { DB_PORT: '10000x' }, { DB_PASSWORD: undefined },
+  ]) {
+    assert.throws(() => actualPool({ ...renderDemo, ...override }, undefined, { DB_HOST: 'localhost', DB_PORT: '3307' }), { code: 'DB_CONFIG' });
+  }
+});
+test('local dotenv settings load before pool creation and preserve runtime overrides', () => {
+  const { options, dotenvLoads } = actualPool({ DB_HOST: production.DB_HOST }, undefined, { DB_HOST: 'localhost', DB_PORT: '3307' });
+  assert.equal(dotenvLoads, 1);
+  assert.equal(options.host, production.DB_HOST);
+  assert.equal(options.port, 3307);
+});
+test('pool connection failures log an allowlisted code with the effective target', async () => {
+  const error = Object.assign(new Error('sensitive connection details'), { code: 'ECONNREFUSED' });
+  const { db, logs } = actualPool(renderDemo, error);
+  await assert.rejects(db.query('SELECT 1'), { code: 'ECONNREFUSED' });
+  assert.deepEqual(JSON.parse(logs.at(-1)), {
+    event: 'db_connection_failed', host: production.DB_HOST, port: 3306, tlsMode: 'disabled', code: 'ECONNREFUSED',
+  });
 });
 test('actual pool sanitizes TLS acquisition errors and never retries the SELECT', async () => {const f=actualPool(production,Object.assign(Error('private certificate and credentials'),{code:'HANDSHAKE_SSL_ERROR'}));await assert.rejects(f.db.query('SELECT 1'),e=>e.code==='HANDSHAKE_SSL_ERROR'&&!e.message.includes('private'));assert.equal(f.calls(),1);assert.ok(f.logs.some(s=>s.includes('db_tls_failed')));assert.ok(f.logs.every(s=>!s.includes('credentials')));});

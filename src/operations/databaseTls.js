@@ -39,6 +39,11 @@ function configurationError() {
   return Object.assign(new Error('Database TLS configuration is invalid. Check DB_TLS_MODE, the database target, and DB_TLS_CA_FILE.'), { code: 'DB_TLS_CONFIG' });
 }
 
+function isDnsHostname(host) {
+  return typeof host === 'string' && host.length <= 253 && net.isIP(host) === 0
+    && host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+}
+
 function databaseTlsOptions(env = process.env, readFile = fs.readFileSync) {
   const mode = env.DB_TLS_MODE || 'verify-full';
   if (mode === 'disabled') return undefined;
@@ -46,7 +51,7 @@ function databaseTlsOptions(env = process.env, readFile = fs.readFileSync) {
   const hosted = env.NODE_ENV === 'production' || env.RENDER === 'true' || env.VERCEL === '1';
   const host = env.DB_HOST ?? (hosted ? '' : 'localhost');
   // mysql2's identity check is explicit; require a DNS hostname, not an IP alias.
-  if (typeof host !== 'string' || host.length > 253 || net.isIP(host) || !host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) throw configurationError();
+  if (!isDnsHostname(host)) throw configurationError();
   const options = { rejectUnauthorized: true, verifyIdentity: true, minVersion: 'TLSv1.2' };
   if (env.DB_TLS_CA_FILE) {
     try {
@@ -76,4 +81,4 @@ function sanitizedDatabaseTlsError(error) {
   return Object.assign(new Error('Database TLS handshake failed.'), { code, fatal: true });
 }
 
-module.exports = { databaseTlsOptions, isDatabaseTlsErrorCode, sanitizedDatabaseTlsError };
+module.exports = { databaseTlsOptions, isDatabaseTlsErrorCode, isDnsHostname, sanitizedDatabaseTlsError };

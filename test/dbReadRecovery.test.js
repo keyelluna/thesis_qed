@@ -13,7 +13,7 @@ function fixture(failures) {
   }]));
   const context = { __dirname: path.join(__dirname, '../config'), module: { exports: {} }, global: {}, process: { env: {}, on() {} },
     console: { log() {}, warn() {}, error() {} },
-    require(name) { if (name === '../src/operations/databaseTls') return require('../src/operations/databaseTls'); if (name === 'node:path') return path; if (name === '../src/operations/requestDiagnostics') return require('../src/operations/requestDiagnostics'); if (name === '../src/operations/databaseReliability') return require('../src/operations/databaseReliability'); if (name === 'dotenv') return { config() {} }; assert.equal(name, 'mysql2'); return { createPool: () => ({ on() {}, getConnection() {}, promise: () => pool }) }; } };
+    require(name) { if (name === '../src/operations/databaseTls') return require('../src/operations/databaseTls'); if (name.startsWith('node:')) return require(name); if (name === '../src/operations/requestDiagnostics') return require('../src/operations/requestDiagnostics'); if (name === '../src/operations/databaseReliability') return require('../src/operations/databaseReliability'); if (name === 'dotenv') return { config() {} }; assert.equal(name, 'mysql2'); return { createPool: () => ({ on() {}, getConnection() {}, promise: () => pool }) }; } };
   vm.runInNewContext(source, context);
   return { db: context.module.exports, calls };
 }

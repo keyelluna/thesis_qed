@@ -21,6 +21,19 @@ test('custom stream honors disabled keepalive',()=>{
 });
 test('IPv4 stream connects to a real local TCP listener and passes data',async()=>{
  const server=net.createServer(socket=>socket.end('connected'));await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let socket;
- try{socket=ipv4DatabaseStream({config:{host:'localhost',port:server.address().port,enableKeepAlive:true,keepAliveInitialDelay:10000}});let data='';socket.setEncoding('utf8');await new Promise((resolve,reject)=>{socket.on('data',part=>data+=part);socket.once('end',resolve);socket.once('error',reject);});assert.equal(socket.remoteFamily,'IPv4');assert.equal(data,'connected');}
+ const results=[];
+ try{socket=ipv4DatabaseStream({config:{host:'localhost',port:server.address().port,enableKeepAlive:true,keepAliveInitialDelay:10000}},undefined,result=>results.push(result));let data='';socket.setEncoding('utf8');await new Promise((resolve,reject)=>{socket.on('data',part=>data+=part);socket.once('end',resolve);socket.once('error',reject);});assert.equal(socket.remoteFamily,'IPv4');assert.equal(data,'connected');assert.deepEqual(results,['connected']);}
  finally{socket?.destroy();await new Promise(resolve=>server.close(resolve));}
+});
+test('the TCP diagnostic reports ECONNREFUSED once on the pool socket', async () => {
+  const server = net.createServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  await new Promise(resolve => server.close(resolve));
+  const results = [];
+  const socket = ipv4DatabaseStream({ config: { host: '127.0.0.1', port } }, undefined,
+    (result, error) => results.push([result, error.code]));
+  socket.once('error', () => {}); // The driver also listens for the original error.
+  await new Promise(resolve => socket.once('close', resolve));
+  assert.deepEqual(results, [['failed', 'ECONNREFUSED']]);
 });

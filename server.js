@@ -1,9 +1,9 @@
 const connection = require('./config/db.js');
 
-//ENVIRONMENT VARIABLES
-require('dotenv').config();
-// Optional private local storage settings; existing environment values take precedence.
-require('dotenv').config({ path: require('node:path').join(__dirname, '.env.storage.local'), quiet: true });
+// config/db loads the backend's local .env before creating the pool.
+if (process.env.RENDER !== 'true' && process.env.VERCEL !== '1') {
+  require('dotenv').config({ path: require('node:path').join(__dirname, '.env.storage.local'), quiet: true });
+}
 
 const express = require('express');
 const { createServer } = require('http');

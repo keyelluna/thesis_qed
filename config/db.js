@@ -1,12 +1,16 @@
-require("dotenv").config({
-  path: require("node:path").join(__dirname, "../.env"),
-  quiet: true,
-});
+const hosted = process.env.RENDER === "true" || process.env.VERCEL === "1";
+if (!hosted) {
+  require("dotenv").config({
+    path: require("node:path").join(__dirname, "../.env"),
+    quiet: true,
+  });
+}
 
+const { isIPv4 } = require("node:net");
 const mysql = require("mysql2");
 const { boundPoolAcquisition, ipv4DatabaseStream } = require("../src/operations/databaseReliability");
-const { diagnostic } = require("../src/operations/requestDiagnostics");
-const { databaseTlsOptions, sanitizedDatabaseTlsError } = require("../src/operations/databaseTls");
+const { diagnostic, failureCode } = require("../src/operations/requestDiagnostics");
+const { databaseTlsOptions, isDnsHostname, sanitizedDatabaseTlsError } = require("../src/operations/databaseTls");
 
 // Two connections per process leave room for an overlapping Render deploy
 // and one diagnostic connection on a five-connection database.
@@ -28,23 +32,43 @@ function isSelectQuery(firstArg) {
     /^\s*select\b/i.test(sql);
 }
 
+function invalidDatabaseConfig(field, message) {
+  const error = Object.assign(new Error(message), { code: "DB_CONFIG" });
+  diagnostic("db_configuration_failed", error, undefined, { field });
+  return error;
+}
+
 function createPool() {
-  const databasePort = Number(process.env.DB_PORT || 3306);
+  const env = process.env;
+  const host = env.DB_HOST ?? (hosted || env.NODE_ENV === "production" ? "" : "localhost");
+  const port = env.DB_PORT || (hosted ? "" : "3306");
+  const databasePort = Number(port);
+  const ipv4 = isIPv4(host);
+
+  if (!ipv4 && !isDnsHostname(host)) {
+    throw invalidDatabaseConfig("DB_HOST", "DB_HOST must be a hostname or IPv4 address.");
+  }
+  if (hosted && (/(^|\.)localhost$/i.test(host) || (ipv4 && (host.startsWith("127.") || host === "0.0.0.0")))) {
+    throw invalidDatabaseConfig("DB_HOST", "DB_HOST must point to the remote database in hosted environments.");
+  }
+  if (!/^\d+$/.test(port) || databasePort < 1 || databasePort > 65535) {
+    throw invalidDatabaseConfig("DB_PORT", "DB_PORT must be a valid TCP port.");
+  }
+  if (hosted) {
+    for (const field of ["DB_NAME", "DB_USER", "DB_PASSWORD"]) {
+      if (!env[field]) throw invalidDatabaseConfig(field, `${field} must be set in the hosted environment.`);
+    }
+  }
+
   let ssl;
   try {
-    ssl = databaseTlsOptions(process.env);
+    ssl = databaseTlsOptions({ ...env, DB_HOST: host });
   } catch (error) {
     diagnostic("db_tls_configuration_failed", error);
     throw error;
   }
-
-  if (
-    !Number.isInteger(databasePort) ||
-    databasePort < 1 ||
-    databasePort > 65535
-  ) {
-    throw new Error("DB_PORT must be a valid TCP port.");
-  }
+  const target = { host, port: databasePort, tlsMode: ssl ? "verify-full" : "disabled" };
+  console.log(JSON.stringify({ event: "db_connection_target", ...target }));
 
   if (!ssl) {
     console.warn(JSON.stringify({
@@ -53,14 +77,23 @@ function createPool() {
     }));
   }
 
+  let reportTcp = (result, error) => {
+    console.log(JSON.stringify({
+      event: "db_tcp_probe", ...target, result, code: error ? failureCode(error) : undefined,
+    }));
+  };
   const rawPool = mysql.createPool({
-    host: process.env.DB_HOST,
+    host,
     port: databasePort,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
+    user: env.DB_USER,
+    password: env.DB_PASSWORD,
+    database: env.DB_NAME,
     ...(ssl ? { ssl } : {}),
-    stream: ipv4DatabaseStream,
+    stream: options => {
+      const report = reportTcp;
+      reportTcp = undefined;
+      return ipv4DatabaseStream(options, undefined, report);
+    },
 
     timezone: "+08:00",
     dateStrings: true,
@@ -94,7 +127,9 @@ function createPool() {
   const acquire = rawPool.getConnection.bind(rawPool);
   rawPool.getConnection = callback => acquire((error, connection) => {
     const safeError = sanitizedDatabaseTlsError(error);
-    if (safeError) diagnostic("db_tls_failed", safeError);
+    if (error) {
+      diagnostic(safeError ? "db_tls_failed" : "db_connection_failed", safeError || error, undefined, target);
+    }
     callback(safeError || error, connection);
   });
   boundPoolAcquisition(rawPool);

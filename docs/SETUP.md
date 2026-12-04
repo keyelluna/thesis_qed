@@ -38,7 +38,7 @@ Open the Clever Cloud MySQL add-on and copy its connection settings into the Ren
 | Render variable | Value |
 | --- | --- |
 | `DB_HOST` | Clever Cloud’s `MYSQL_ADDON_HOST`. Use the DNS hostname alone. |
-| `DB_PORT` | `MYSQL_ADDON_PORT`, as listed for the add-on. The app defaults to `3306` when unset. |
+| `DB_PORT` | `MYSQL_ADDON_PORT`, as listed for the same endpoint. Set this explicitly even when it is `3306`. |
 | `DB_NAME` | `MYSQL_ADDON_DB` |
 | `DB_USER` | `MYSQL_ADDON_USER` |
 | `DB_PASSWORD` | `MYSQL_ADDON_PASSWORD` |
@@ -46,6 +46,8 @@ Open the Clever Cloud MySQL add-on and copy its connection settings into the Ren
 | `DB_TLS_CA_FILE` | In verified mode, leave unset to use Node's default trust store. Set it only for a trusted private CA. The application ignores this setting in disabled mode. |
 
 The backend reads the `DB_*` variables on Render. Replace any Layerbase or Hostinger values, including old CA files and old provider entries in `NODE_EXTRA_CA_CERTS`. Remove any TLS verification bypass settings. Keep the existing `JWT_SECRET` and other application settings. Render provides `NODE_ENV=production` and `PORT` for native Node web services. [Clever Cloud variable reference](https://www.clever.cloud/developers/doc/reference/reference-environment-variables/#mysql) · [Render environment variables and secret files](https://render.com/docs/configure-environment-variables) · [Render runtime variables](https://render.com/docs/environment-variables)
+
+Set the five database variables on the Render web service. The hosted pool reads the process environment and requires an explicit remote host and port. It skips local dotenv files and rejects loopback targets. The HTTP `PORT` remains separate from the MySQL `DB_PORT`.
 
 The application pool defaults to TLS 1.2 or newer with certificate-chain and DNS hostname verification. For a local server using verified TLS, use a certificate valid for its local DNS name and supply the local CA when needed. [mysql2 SSL options](https://sidorares.github.io/node-mysql2/docs/documentation/ssl)
 
@@ -59,7 +61,7 @@ If default trust still yields `SELF_SIGNED_CERT_IN_CHAIN`, ask Clever Cloud Supp
 
 Use **Save and deploy** in Render for an environment-only change. For a code update, use **Manual Deploy → Deploy latest commit** or allow the configured auto-deploy to run. If applying both, save the environment first and rebuild from the updated commit. Keep the service’s build and start commands aligned with `npm ci` and `npm start`. [Render deployments](https://render.com/docs/deploys)
 
-After deployment, check `/health/database` for HTTP 200, then run this command from the backend root in the Render Shell if available, or locally with the same verified database settings:
+After deployment, check `/health/database` for HTTP 200, then run this command from the backend root in the Render Shell if available, or locally with the same database settings:
 
 ```bash
 node scripts/test-qed-pool.js
@@ -69,11 +71,15 @@ The read-only check uses one connection from the application pool for `SELECT 1`
 
 | Render log code | What to check |
 | --- | --- |
+| `DB_CONFIG` | Check the field named in `db_configuration_failed`. Hosted services require all five connection variables. |
+| `ECONNREFUSED` | Compare the hostname and port in `db_connection_target` and `db_tcp_probe` with the Clever Cloud Console. A refused TCP connection occurs before MySQL authentication or TLS. If the endpoint matches, check reachability from Render and give the endpoint and timestamp to the providers. |
 | `ERR_TLS_CERT_ALTNAME_INVALID` | Use the endpoint hostname covered by the certificate. |
 | `SELF_SIGNED_CERT_IN_CHAIN` | The active trust store could not anchor the chain at a trusted root. Check for a stale CA file, then confirm the endpoint and trust chain with Clever Cloud. |
 | `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, or `DEPTH_ZERO_SELF_SIGNED_CERT` | Confirm the certificate chain and your trusted CA with Clever Cloud. |
 | `DB_TLS_CONFIG` | Check `DB_TLS_MODE`, the hostname, and the PEM file path and contents. |
 | `HANDSHAKE_NO_SSL_SUPPORT`, a protocol error, or `HANDSHAKE_SSL_ERROR` | Confirm the endpoint and port support a verified MySQL TLS upgrade. |
+
+`db_tcp_probe` records the first pool socket's TCP result using the same IPv4 path as MySQL. A successful probe confirms that the port accepted TCP. The database health endpoint and `SELECT 1` diagnostic also check that MySQL accepted the session.
 
 ## Synthetic local development without TLS
 

@@ -4,10 +4,25 @@ const net = require('node:net');
 // The database is reachable over IPv4; Render's IPv6 route is unavailable.
 // Avoid Node's short dual-stack attempt timeout. mysql2 owns the configured
 // connection deadline and upgrades this socket using the original TLS hostname.
-function ipv4DatabaseStream({ config }, connect = net.createConnection) {
+function ipv4DatabaseStream({ config }, connect = net.createConnection, report) {
   const socket = connect({ host: config.host, port: config.port, family: 4, autoSelectFamily: false });
   socket.setNoDelay(true);
   if (config.enableKeepAlive) socket.once('connect', () => socket.setKeepAlive(true, config.keepAliveInitialDelay));
+  if (report) {
+    // Observe the pool's first socket before MySQL negotiation. No extra connection.
+    const finish = (result, error) => {
+      socket.off('connect', onConnect);
+      socket.off('error', onError);
+      socket.off('close', onClose);
+      report(result, error);
+    };
+    const onConnect = () => finish('connected');
+    const onError = error => finish('failed', error);
+    const onClose = () => finish('failed', { code: 'DB_TCP_CLOSED' });
+    socket.once('connect', onConnect);
+    socket.once('error', onError);
+    socket.once('close', onClose);
+  }
   return socket;
 }
 

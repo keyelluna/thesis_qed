@@ -4,9 +4,19 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
 const mysql = require('mysql2/promise');
+const { databaseTlsOptions } = require('../../src/operations/databaseTls');
 const fixturePath = process.env.QED_LIVE_FIXTURE;
 if (!fixturePath) throw Error('QED_LIVE_FIXTURE must point to a private temporary fixture file');
-const options = { host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 3306), user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME, timezone: '+08:00', dateStrings: true };
+const options = {
+  host: process.env.DB_HOST,
+  port: Number(process.env.DB_PORT || 3306),
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+  ssl: databaseTlsOptions(),
+  timezone: '+08:00',
+  dateStrings: true,
+};
 
 async function setup() {
   if (fs.existsSync(fixturePath)) throw Error('Fixture exists; clean it up before another setup');

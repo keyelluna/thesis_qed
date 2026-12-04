@@ -1,6 +1,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const storage = require("../src/services/templateStorage.service");
+const { databaseTlsOptions } = require("../src/operations/databaseTls");
 
 const LEGACY_DIR = path.resolve(__dirname, "../uploads/grade-templates");
 const portableBasename = (value) => path.win32.basename(path.posix.basename(String(value || "")));
@@ -88,10 +89,10 @@ async function main() {
   require("dotenv").config({ path: options["--env-file"] || path.resolve(__dirname, "../.env"), quiet: true });
   if (!options["--env-file"]) require("dotenv").config({ path: path.resolve(__dirname, "../.env.storage.local"), quiet: true });
   for (const name of ["DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME"]) if (!process.env[name]) throw new Error(`Required variable missing: ${name}`);
-  // Intentionally do not import config/db: it has connection-cleanup side effects.
   const db = require("mysql2/promise").createPool({
     host: process.env.DB_HOST, user: process.env.DB_USER, password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME, port: Number(process.env.DB_PORT || process.env.MYSQL_ADDON_PORT || 3306),
+    database: process.env.DB_NAME, port: Number(process.env.DB_PORT || 3306),
+    ssl: databaseTlsOptions(),
     connectionLimit: 1, connectTimeout: 10000,
   });
   try {

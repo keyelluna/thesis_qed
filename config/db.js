@@ -8,6 +8,8 @@ const { boundPoolAcquisition, ipv4DatabaseStream } = require("../src/operations/
 const { diagnostic } = require("../src/operations/requestDiagnostics");
 const { databaseTlsOptions, sanitizedDatabaseTlsError } = require("../src/operations/databaseTls");
 
+// Two connections per process leave room for an overlapping Render deploy
+// and one diagnostic connection on a five-connection database.
 const POOL_CONNECTION_LIMIT = 2;
 
 const DEAD_CONNECTION_CODES = new Set([

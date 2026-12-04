@@ -11,12 +11,6 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const { requestDiagnostics, operationalError, notFound, diagnostic } = require('./src/operations/requestDiagnostics');
 const { databaseHealth } = require('./src/operations/databaseReliability');
-if (process.env.RENDER === 'true') {
-  void require('./src/operations/hostingNetworkDiagnostics').runHostingNetworkDiagnostics({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT || 3306),
-  }).catch(() => console.warn(JSON.stringify({ event: 'hosting_network_diagnostics_failed' })));
-}
 
 const apiRoutes = require('./src/routes/index.js');
 const { initSocket } = require('./socket.js');

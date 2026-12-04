@@ -22,7 +22,7 @@ async function testPool() {
     // Check the client socket as well so a proxied session status is distinguishable.
     const socket = connection.connection.stream;
     const verifiedTls = socket.encrypted === true && socket.authorized === true;
-    if (verifiedTls !== Boolean(connection.config.ssl)) throw new Error("Unexpected client TLS state");
+    if (connection.config.ssl && !verifiedTls) throw new Error("Verified TLS required");
     console.log(JSON.stringify({
       event: "db_session_checked",
       select1: true,

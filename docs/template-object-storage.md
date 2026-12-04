@@ -84,7 +84,7 @@ It adds only the object reference. `file_path`, IDs, metadata, active flags, and
 
 ## Manual workbook migration
 
-Run from the local backend checkout that still possesses the original workbooks. A dedicated private environment file outside Git should contain the target DB variables and the four R2 variables. Required DB names are `DB_HOST`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`; optional `DB_PORT` or `MYSQL_ADDON_PORT` selects the port. Confirm the intended database privately before running.
+Run from the local backend checkout that still possesses the original workbooks. A dedicated private environment file outside Git should contain the target DB variables and the four R2 variables. Set `DB_HOST`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`. Set `DB_PORT` if the provider uses a port other than 3306. The migration uses verified TLS, with an optional `DB_TLS_CA_FILE` for a private CA. Confirm the intended database privately before running.
 
 The migration creates its own connection pool. It deliberately does not load `config/db.js`, avoiding that module's stale-connection cleanup side effect.
 
